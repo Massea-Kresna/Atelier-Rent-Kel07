@@ -1,0 +1,1730 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Atelier Rent | Preview Mandiri Bootstrap 5.3</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link href="assets/css/style.css" rel="stylesheet">
+</head>
+<body class="d-flex flex-column min-vh-100">
+<a href="#konten-utama" class="skip-link">Langsung ke konten</a>
+<header class="atelier-navbar no-print">
+  <nav class="navbar navbar-expand-lg" aria-label="Navigasi utama Atelier Rent">
+    <div class="container">
+      <a class="atelier-brand" href="#katalog" data-view="katalog">
+        <span>atelier rent<span class="brand-dot">.</span></span>
+      </a>
+      <button class="navbar-toggler atelier-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#standaloneNav" aria-controls="standaloneNav" aria-expanded="false" aria-label="Buka menu navigasi">
+        Menu
+      </button>
+      <div class="collapse navbar-collapse" id="standaloneNav">
+        <ul class="navbar-nav atelier-nav-list ms-auto">
+          <li class="nav-item"><a class="atelier-nav-link active" href="#katalog" data-view="katalog">Koleksi</a></li>
+          <li class="nav-item" data-customer-link><a class="atelier-nav-link" href="#sewa" data-view="sewa">Sewa busana</a></li>
+          <li class="nav-item d-none" data-auth-only><a class="atelier-nav-link" href="#pembayaran" data-view="pembayaran">Kasir <span id="badgePay" class="nav-count-badge d-none">0</span></a></li>
+          <li class="nav-item d-none" data-auth-only><a class="atelier-nav-link" href="#pengembalian" data-view="pengembalian">Pengembalian <span id="badgeRet" class="nav-count-badge d-none">0</span></a></li>
+          <li class="nav-item d-none" data-auth-only><a class="atelier-nav-link" href="#invoice" data-view="invoice">Invoice</a></li>
+          <li class="nav-item d-none" data-admin-only><a class="atelier-nav-link" href="#admin" data-view="admin">Admin</a></li>
+        </ul>
+        <div id="navAuth" class="nav-auth">
+          <span class="nav-identity">Tamu</span>
+          <button type="button" class="btn btn-sm btn-atelier" onclick="goView('login')">Masuk</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+</header>
+
+<main class="container atelier-main flex-grow-1" id="konten-utama" tabindex="-1">
+  <div id="flashHost" class="no-print"></div>
+  <div id="appRoot"></div>
+</main>
+
+<footer class="atelier-footer mt-auto no-print">
+  <div class="container footer-inner">
+    <a class="atelier-brand" href="#katalog" data-view="katalog" aria-label="Atelier Rent, koleksi">atelier rent<span class="brand-dot">.</span></a>
+    <nav class="footer-links" aria-label="Navigasi bawah">
+      <a href="#katalog" data-view="katalog">Koleksi</a>
+      <a href="#cara-sewa" onclick="goView('katalog'); document.getElementById('cara-sewa').scrollIntoView(); return false;">Cara sewa</a>
+      <a href="#sewa" data-view="sewa">Mulai sewa</a>
+      <a class="photo-credit" href="https://unsplash.com/license" target="_blank" rel="noopener noreferrer">Foto referensi: Unsplash</a>
+    </nav>
+    <div class="footer-session">
+      <span id="sessionIdentity">Tamu</span>
+      <button type="button" id="btnResetDemo" class="btn btn-sm btn-atelier-outline d-none">Reset Sesi Demo</button>
+    </div>
+  </div>
+</footer>
+
+<div class="modal fade" id="detailModal" tabindex="-1" aria-labelledby="detailModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-bottom">
+        <h2 class="modal-title h4" id="detailModalTitle">Detail Busana</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+      </div>
+      <div class="modal-body p-4" id="detailModalBody"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous" defer></script>
+<script>
+const STORAGE_KEY = 'atelier_rent_pbo_v1';
+
+const nextIds = {};
+let loadNotice = '';
+let storageBlocked = false;
+
+function nextId(kind) {
+  const id = nextIds[kind] || 1;
+  nextIds[kind] = id + 1;
+  return id;
+}
+
+function reserveId(kind, id) {
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error('ID data tersimpan tidak valid.');
+  nextIds[kind] = Math.max(nextIds[kind] || 1, id + 1);
+  return id;
+}
+
+function positiveInteger(value, label) {
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error(label + ' harus berupa bilangan bulat positif.');
+  return value;
+}
+
+function nonnegative(value, label) {
+  if (!Number.isFinite(value) || value < 0) throw new Error(label + ' tidak valid.');
+  return value;
+}
+
+function localIso(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function requireDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+      localIso(new Date(value + 'T00:00:00')) !== value) throw new Error('Tanggal tidak valid.');
+  return value;
+}
+
+// Only the record loader uses this capability; normal constructors always enforce live invariants.
+const RESTORE = Symbol('restore');
+
+class User {
+  #profile;
+  constructor(name, email, password, phone = '', address = '', createdAt = todayIso()) {
+    if (new.target === User) throw new Error('User adalah kelas abstrak.');
+    this.#profile = { name, email, password, phone, address, createdAt: requireDate(createdAt) };
+  }
+  get name() { return this.#profile.name; }
+  get email() { return this.#profile.email; }
+  get password() { return this.#profile.password; }
+  get phone() { return this.#profile.phone; }
+  get address() { return this.#profile.address; }
+  get createdAt() { return this.#profile.createdAt; }
+  login(email, password) { return this.email === email && this.password === password; }
+  updateProfile(data) {
+    for (const field of ['name', 'email', 'password', 'phone', 'address']) {
+      if (Object.hasOwn(data, field)) this.#profile[field] = String(data[field]);
+    }
+  }
+  getRole() { throw new Error('Peran pengguna harus ditentukan oleh subclass.'); }
+}
+
+class Customer extends User {
+  #rentals = [];
+  get rentals() { return this.viewRentalHistory(); }
+  getRole() { return 'Customer'; }
+  createRental(clothing, days, qty = 1) {
+    const rental = new Rental(this, clothing, days, qty);
+    this.registerRental(rental);
+    return rental;
+  }
+  registerRental(rental) {
+    if (!(rental instanceof Rental) || rental.customer !== this || !rental.items.length ||
+        this.#rentals.some(r => r.rentalId === rental.rentalId)) throw new Error('Relasi riwayat sewa tidak valid.');
+    this.#rentals.push(rental);
+  }
+  viewRentalHistory() { return this.#rentals.slice(); }
+}
+
+class Admin extends User {
+  #managedLogs = [];
+  get managedLogs() { return this.#managedLogs.slice(); }
+  recordLog(log) {
+    if (!(log instanceof InventoryLog) || log.admin !== this) throw new Error('Relasi log admin tidak valid.');
+    if (!this.#managedLogs.includes(log)) this.#managedLogs.push(log);
+  }
+  getRole() { return 'Admin'; }
+  addClothing(clothing, catalog) {
+    if (!(clothing instanceof Clothing) || catalog.some(c => c.clothingId === clothing.clothingId)) {
+      throw new Error('Busana tidak valid atau ID sudah terdaftar.');
+    }
+    catalog.push(clothing);
+    return new InventoryLog(clothing, this, 'ADD', clothing.stock, `Admin menambah ${clothing.clothingName}.`).record();
+  }
+  adjustStock(clothing, quantity, notes) {
+    if (!(clothing instanceof Clothing) || !Number.isSafeInteger(quantity) || quantity === 0) {
+      throw new Error('Penyesuaian stok tidak valid.');
+    }
+    if (quantity > 0) clothing.increaseStock(quantity);
+    else clothing.reduceStock(-quantity);
+    return new InventoryLog(clothing, this, 'ADJUST', quantity,
+      `Admin restok ${clothing.clothingName} (${quantity > 0 ? '+' : ''}${quantity} unit). Catatan: ${notes}`).record();
+  }
+  processReturn(rental, date, condition, notes) {
+    const result = new RentalReturn(rental, date, condition, notes);
+    result.finalizeReturn();
+    for (const item of rental.items) {
+      new InventoryLog(item.clothing, this, 'RETURN', item.quantity,
+        `Pengembalian sewa #${rental.rentalId} selesai. Kondisi: ${condition}. Denda: ${rp(result.totalFee)}.`).record();
+    }
+    return result;
+  }
+}
+
+class ClothingCategory {
+  #data = {};
+  constructor(id, name, description) {
+    this.#data.categoryId = positiveInteger(id, 'ID kategori');
+    this.setCategoryName(name);
+    this.setDescription(description);
+  }
+  get categoryId() { return this.#data.categoryId; }
+  get categoryName() { return this.#data.categoryName; }
+  get description() { return this.#data.description; }
+  getCategoryId() { return this.categoryId; }
+  getCategoryName() { return this.categoryName; }
+  setCategoryName(value) { this.#data.categoryName = String(value); }
+  getDescription() { return this.description; }
+  setDescription(value) { this.#data.description = String(value); }
+}
+
+class Clothing {
+  #data = {};
+  constructor(id, name, size, color, rentalPrice, stock, category, description = '', condition = 'Baik') {
+    if (new.target === Clothing) throw new Error('Clothing adalah kelas abstrak.');
+    this.#data.clothingId = positiveInteger(id, 'ID busana');
+    this.setClothingName(name);
+    this.setSize(size);
+    this.setColor(color);
+    this.setRentalPrice(rentalPrice);
+    this.setStock(stock);
+    this.setCondition(condition);
+    this.setDescription(description);
+    this.setCategory(category);
+  }
+  get clothingId() { return this.#data.clothingId; }
+  get clothingName() { return this.#data.clothingName; }
+  get size() { return this.#data.size; }
+  get color() { return this.#data.color; }
+  get rentalPrice() { return this.#data.rentalPrice; }
+  get stock() { return this.#data.stock; }
+  get condition() { return this.#data.condition; }
+  get description() { return this.#data.description; }
+  get category() { return this.#data.category; }
+  getClothingId() { return this.clothingId; }
+  getClothingName() { return this.clothingName; }
+  setClothingName(value) { this.#data.clothingName = String(value); }
+  getSize() { return this.size; }
+  setSize(value) { this.#data.size = String(value); }
+  getColor() { return this.color; }
+  setColor(value) { this.#data.color = String(value); }
+  getRentalPrice() { return this.rentalPrice; }
+  setRentalPrice(value) { this.#data.rentalPrice = nonnegative(value, 'Tarif sewa'); }
+  getStock() { return this.stock; }
+  setStock(value) {
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error('Stok tidak valid.');
+    this.#data.stock = value;
+  }
+  getCondition() { return this.condition; }
+  setCondition(value) { this.#data.condition = String(value); }
+  getDescription() { return this.description; }
+  setDescription(value) { this.#data.description = String(value); }
+  getCategory() { return this.category; }
+  setCategory(value) {
+    if (!(value instanceof ClothingCategory)) throw new Error('Kategori busana tidak valid.');
+    this.#data.category = value;
+  }
+  isAvailable(qty = 1) { return Number.isSafeInteger(qty) && qty > 0 && this.stock >= qty; }
+  reduceStock(qty) {
+    if (!this.isAvailable(qty)) throw new Error('Jumlah tidak valid atau stok tidak cukup.');
+    this.#data.stock -= qty;
+  }
+  increaseStock(qty) { this.setStock(this.stock + positiveInteger(qty, 'Penambahan stok')); }
+  getSurchargePerUnit() { return 0; }
+}
+
+class Dress extends Clothing {
+  constructor(id, name, size, color, rentalPrice, stock, category, dressStyle, description = '') {
+    super(id, name, size, color, rentalPrice, stock, category, description);
+    this.dressStyle = String(dressStyle);
+    Object.freeze(this);
+  }
+}
+
+class Suit extends Clothing {
+  constructor(id, name, size, color, rentalPrice, stock, category, dryCleaningFee, description = '') {
+    super(id, name, size, color, rentalPrice, stock, category, description);
+    this.dryCleaningFee = nonnegative(dryCleaningFee, 'Biaya dry cleaning');
+    Object.freeze(this);
+  }
+  getSurchargePerUnit() { return this.dryCleaningFee; }
+}
+
+class Costume extends Clothing {
+  constructor(id, name, size, color, rentalPrice, stock, category, theme, accessoryFee, description = '') {
+    super(id, name, size, color, rentalPrice, stock, category, description);
+    this.theme = String(theme);
+    this.accessoryFee = nonnegative(accessoryFee, 'Biaya aksesori');
+    Object.freeze(this);
+  }
+  getSurchargePerUnit() { return this.accessoryFee; }
+}
+
+class InventoryLog {
+  constructor(clothing, admin, changeType, quantityChanged, notes) {
+    if (!(admin instanceof Admin) || (clothing !== null && !(clothing instanceof Clothing))) {
+      throw new Error('Relasi log inventaris tidak valid.');
+    }
+    this.inventoryLogId = nextId('log');
+    this.clothing = clothing;
+    this.admin = admin;
+    this.changeType = changeType;
+    this.quantityChanged = quantityChanged;
+    this.notes = notes;
+    this.createdAt = todayIso();
+    Object.freeze(this);
+  }
+  record() {
+    this.admin.recordLog(this);
+    return this;
+  }
+}
+
+class RentalItem {
+  constructor(clothing, days, qty = 1) {
+    if (!(clothing instanceof Clothing)) throw new Error('Busana tidak valid.');
+    positiveInteger(days, 'Durasi sewa');
+    positiveInteger(qty, 'Jumlah unit');
+    if (days > 30) throw new Error('Durasi sewa maksimal 30 hari.');
+    if (!clothing.isAvailable(qty)) throw new Error('Jumlah tidak valid atau stok tidak cukup.');
+    this.rentalItemId = nextId('item');
+    this.clothing = clothing;
+    this.clothingName = clothing.clothingName;
+    this.quantity = qty;
+    this.rentalDays = days;
+    this.pricePerDay = clothing.getRentalPrice();
+    this.additionalFee = clothing.getSurchargePerUnit() * qty;
+    this.subtotal = this.calculateSubtotal();
+    Object.freeze(this);
+  }
+  calculateSubtotal() {
+    return nonnegative(this.pricePerDay * this.rentalDays * this.quantity + this.additionalFee, 'Subtotal');
+  }
+}
+
+class Rental {
+  #data;
+  constructor(customer, clothing, days, qty = 1) {
+    if (customer === RESTORE) {
+      this.#data = clothing;
+      Object.freeze(this);
+      return;
+    }
+    if (!(customer instanceof Customer)) throw new Error('Pelanggan tidak valid.');
+    this.#data = {
+      rentalId: 0, customer, rentalDate: todayIso(), plannedReturnDate: todayIso(),
+      actualReturnDate: null, status: 'RENTED', totalPrice: 0, createdAt: todayIso(),
+      items: [], payments: [], invoice: null, rentalReturn: null, legacyPaidAmount: 0
+    };
+    // Checkout has no Payment until a method is chosen; each attempt is retained thereafter.
+    this.addItem(clothing, days, qty);
+    this.#data.rentalId = nextId('rental');
+    this.getInvoice();
+    Object.freeze(this);
+  }
+  get rentalId() { return this.#data.rentalId; }
+  get customer() { return this.#data.customer; }
+  get rentalDate() { return this.#data.rentalDate; }
+  get plannedReturnDate() { return this.#data.plannedReturnDate; }
+  get actualReturnDate() { return this.#data.actualReturnDate; }
+  get status() { return this.#data.status; }
+  get totalPrice() { return this.#data.totalPrice; }
+  get createdAt() { return this.#data.createdAt; }
+  get items() { return this.#data.items.slice(); }
+  get payments() { return this.getPayments(); }
+  get invoice() { return this.#data.invoice; }
+  get rentalReturn() { return this.getReturn(); }
+  get legacyPaidAmount() { return this.#data.legacyPaidAmount; }
+  addItem(clothing, days, qty = 1) {
+    if (this.getReturn() || this.paidAmount > 0) throw new Error('Sewa yang telah dibayar atau dikembalikan tidak dapat diubah.');
+    const item = new RentalItem(clothing, days, qty);
+    if (this.#data.items.length && days !== this.#data.items[0].rentalDays) {
+      throw new Error('Durasi semua item harus sama.');
+    }
+    nonnegative(this.totalPrice + item.calculateSubtotal(), 'Total sewa');
+    clothing.reduceStock(qty);
+    this.#data.items.push(item);
+    this.#data.plannedReturnDate = addDaysIso(this.rentalDate, Math.max(...this.#data.items.map(i => i.rentalDays)));
+    this.calculateTotal();
+    return item;
+  }
+  calculateTotal() {
+    this.#data.totalPrice = this.#data.items.reduce((sum, item) => sum + item.calculateSubtotal(), 0);
+    return this.totalPrice;
+  }
+  updateStatus(status) {
+    if (!['RENTED', 'RETURNED'].includes(status) || (status === 'RETURNED' && !this.getReturn()) ||
+        (status === 'RENTED' && this.getReturn())) throw new Error('Status sewa tidak valid.');
+    this.#data.status = status;
+  }
+  ownInvoice(invoice) {
+    if (!(invoice instanceof Invoice) || invoice.rental !== this || this.invoice) throw new Error('Setiap sewa hanya memiliki satu invoice.');
+    this.#data.invoice = invoice;
+  }
+  registerPayment(payment) {
+    if (!(payment instanceof Payment) || payment.rental !== this ||
+        this.#data.payments.some(p => p.paymentId === payment.paymentId)) throw new Error('Relasi pembayaran tidak valid.');
+    this.#data.payments.push(payment);
+  }
+  completeReturn(result) {
+    if (!(result instanceof RentalReturn) || result.rental !== this || !result.finalized ||
+        this.getReturn()) throw new Error('Pengembalian sewa ini sudah dicatat atau tidak valid.');
+    this.#data.rentalReturn = result;
+    this.#data.actualReturnDate = result.returnDate;
+    this.updateStatus('RETURNED');
+  }
+  getInvoice() { return this.invoice || new Invoice(this); }
+  getPayments() { return this.#data.payments.slice(); }
+  getReturn() { return this.#data.rentalReturn; }
+  get paidAmount() {
+    return this.legacyPaidAmount + this.#data.payments.reduce((sum, p) => sum + (p.paymentStatus === 'SUCCESS' ? p.amount : 0), 0);
+  }
+  get returnFee() { return this.getReturn() ? this.getReturn().totalFee : 0; }
+  getOutstanding() { return Math.max(0, this.totalPrice + this.returnFee - this.paidAmount); }
+}
+
+class Payment {
+  #data;
+  constructor(rental, amount) {
+    if (new.target === Payment) throw new Error('Payment adalah kelas abstrak.');
+    if (rental === RESTORE) {
+      this.#data = amount;
+      return;
+    }
+    if (!(rental instanceof Rental)) throw new Error('Transaksi pembayaran tidak valid.');
+    if (amount === undefined) amount = rental.getOutstanding();
+    if (!Number.isFinite(amount) || amount <= 0 || amount > rental.getOutstanding()) {
+      throw new Error('Nominal pembayaran tidak valid atau tagihan sudah lunas.');
+    }
+    this.#data = { paymentId: nextId('payment'), rental, paymentDate: null, amount, paymentStatus: 'PENDING' };
+    rental.registerPayment(this);
+  }
+  get paymentId() { return this.#data.paymentId; }
+  get rental() { return this.#data.rental; }
+  get paymentDate() { return this.#data.paymentDate; }
+  get amount() { return this.#data.amount; }
+  get paymentStatus() { return this.#data.paymentStatus; }
+  processPayment() {
+    if (this.paymentStatus !== 'PENDING') throw new Error('Pembayaran ini sudah diproses.');
+    try {
+      if (this.amount > this.rental.getOutstanding()) throw new Error('Nominal pembayaran melebihi sisa tagihan.');
+      this.validatePayment();
+      this.#data.paymentStatus = 'SUCCESS';
+      this.#data.paymentDate = todayIso();
+      if (this.rental.getOutstanding() === 0) this.rental.getInvoice().publish();
+      return true;
+    } catch (error) {
+      this.#data.paymentStatus = 'FAILED';
+      this.#data.paymentDate = todayIso();
+      throw error;
+    }
+  }
+  validatePayment() { throw new Error('Validasi pembayaran harus ditentukan oleh subclass.'); }
+  getPaymentMethod() { throw new Error('Metode pembayaran harus ditentukan oleh subclass.'); }
+}
+
+class CashPayment extends Payment {
+  constructor(rental, cashReceived, amount) {
+    super(rental, rental === RESTORE ? cashReceived : amount);
+    this.cashReceived = rental === RESTORE ? cashReceived.cashReceived : cashReceived;
+    Object.freeze(this);
+  }
+  validatePayment() {
+    if (!Number.isFinite(this.cashReceived) || this.cashReceived < this.amount) throw new Error('Uang tunai kurang dari tagihan.');
+  }
+  getPaymentMethod() { return 'Tunai'; }
+}
+
+class TransferPayment extends Payment {
+  constructor(rental, bankName, amount) {
+    super(rental, rental === RESTORE ? bankName : amount);
+    this.bankName = rental === RESTORE ? bankName.bankName : bankName;
+    Object.freeze(this);
+  }
+  validatePayment() {
+    if (typeof this.bankName !== 'string' || !this.bankName.trim()) throw new Error('Bank tujuan tidak valid.');
+    // Local demo settlement only: no bank API, transaction reference, or external confirmation.
+  }
+  getPaymentMethod() { return 'Transfer ' + this.bankName; }
+}
+
+class EWalletPayment extends Payment {
+  constructor(rental, provider, amount) {
+    super(rental, rental === RESTORE ? provider : amount);
+    this.provider = rental === RESTORE ? provider.provider : provider;
+    Object.freeze(this);
+  }
+  validatePayment() {
+    if (typeof this.provider !== 'string' || !this.provider.trim()) throw new Error('Penyedia dompet digital tidak valid.');
+    // Like TransferPayment, this records a local demo action, not a provider transaction.
+  }
+  getPaymentMethod() { return 'E-Wallet ' + this.provider; }
+}
+
+class Invoice {
+  #data;
+  constructor(rental, record) {
+    if (rental === RESTORE) {
+      this.#data = record;
+    } else {
+      if (!(rental instanceof Rental) || rental.invoice) throw new Error('Setiap sewa hanya memiliki satu invoice.');
+      this.#data = { invoiceId: nextId('invoice'), rental, invoiceNumber: '', issueDate: todayIso(),
+        published: false, publicationOrder: 0 };
+      this.#data.invoiceNumber = this.generateInvoiceNumber();
+    }
+    this.rental.ownInvoice(this);
+    Object.freeze(this);
+  }
+  get invoiceId() { return this.#data.invoiceId; }
+  get rental() { return this.#data.rental; }
+  get invoiceNumber() { return this.#data.invoiceNumber; }
+  get issueDate() { return this.#data.issueDate; }
+  get totalAmount() { return this.rental.totalPrice; }
+  get published() { return this.#data.published; }
+  get publicationOrder() { return this.#data.publicationOrder; }
+  generateInvoiceNumber() { return 'INV-' + this.rental.rentalId; }
+  publish() {
+    if (this.rental.getOutstanding() > 0 || this.rental.paidAmount <= 0) throw new Error('Invoice menunggu pelunasan.');
+    if (!this.published) {
+      this.#data.issueDate = todayIso();
+      this.#data.publicationOrder = nextId('publication');
+    }
+    this.#data.published = true;
+  }
+  print() { window.print(); }
+}
+
+class RentalReturn {
+  #data;
+  constructor(rental, date, condition, notes) {
+    if (rental === RESTORE) {
+      this.#data = date;
+      Object.freeze(this);
+      return;
+    }
+    if (!(rental instanceof Rental) || rental.getReturn() || rental.status !== 'RENTED') {
+      throw new Error('Pengembalian sewa ini sudah dicatat atau tidak valid.');
+    }
+    requireDate(date);
+    if (date < rental.rentalDate) throw new Error('Tanggal pengembalian tidak valid.');
+    this.#data = { returnId: nextId('return'), rental, returnDate: date, conditionOnReturn: condition,
+      totalFee: 0, notes, finalized: false, finalizationOrder: 0 };
+    this.calculateTotalFee();
+    Object.freeze(this);
+  }
+  get returnId() { return this.#data.returnId; }
+  get rental() { return this.#data.rental; }
+  get returnDate() { return this.#data.returnDate; }
+  get conditionOnReturn() { return this.#data.conditionOnReturn; }
+  get totalFee() { return this.#data.totalFee; }
+  get notes() { return this.#data.notes; }
+  get finalized() { return this.#data.finalized; }
+  get finalizationOrder() { return this.#data.finalizationOrder; }
+  calculateTotalFee() {
+    if (this.finalized) return this.totalFee;
+    const day = date => {
+      const [y, m, d] = date.split('-').map(Number);
+      return Date.UTC(y, m - 1, d);
+    };
+    this.#data.totalFee = Math.max(0, Math.round((day(this.returnDate) - day(this.rental.plannedReturnDate)) / 86400000)) * 10000;
+    return this.totalFee;
+  }
+  finalizeReturn() {
+    if (this.finalized || this.rental.getReturn() || this.rental.status !== 'RENTED') throw new Error('Pengembalian sewa ini sudah dicatat.');
+    const quantities = new Map();
+    for (const item of this.rental.items) {
+      if (!(item.clothing instanceof Clothing)) throw new Error('Busana pengembalian tidak ditemukan.');
+      positiveInteger(item.quantity, 'Jumlah unit');
+      quantities.set(item.clothing, (quantities.get(item.clothing) || 0) + item.quantity);
+    }
+    for (const [clothing, quantity] of quantities) {
+      if (!Number.isSafeInteger(clothing.stock + quantity)) throw new Error('Stok pengembalian melebihi batas.');
+    }
+    this.calculateTotalFee();
+    for (const [clothing, quantity] of quantities) clothing.increaseStock(quantity);
+    this.#data.finalized = true;
+    this.#data.finalizationOrder = nextId('finalization');
+    this.rental.completeReturn(this);
+    return this;
+  }
+}
+
+const MEDIA_MAP = {
+  1: { url: 'assets/images/tuxedo.webp', material: 'Wol semi-matte dengan kerah satin', cocok: 'Wisuda, resepsi formal, dan jamuan resmi', swatch: '#1c1917' },
+  2: { url: 'assets/images/jas-premium.webp', material: 'Tropical wool navy tua', cocok: 'Jamuan bisnis, akad, dan pesta malam', swatch: '#1e293b' },
+  3: { url: 'assets/images/dress.webp', material: 'Sutra satin jatuh lembut', cocok: 'Pesta malam, gala dinner, dan kondangan', swatch: '#7f1d1d' },
+  4: { url: 'assets/images/gaun-kerajaan.webp', material: 'Satin duchess dan lapisan tulle halus', cocok: 'Prom night, resepsi malam, dan sesi foto', swatch: '#065f46' },
+  5: { url: 'assets/images/costume.webp', material: 'Kulit sintetis lembut dan katun tebal', cocok: 'Pentas drama, karnaval, dan acara tematik', swatch: '#78350f' },
+  6: { url: 'assets/images/pangeran.webp', material: 'Beludru tebal dengan aksen sulam emas', cocok: 'Pertunjukan panggung, festival budaya, dan teater', swatch: '#44403c' }
+};
+
+function makeFallbackSvg(item) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="750" viewBox="0 0 600 750"><rect width="600" height="750" fill="#efeae1"/><rect x="36" y="36" width="528" height="678" fill="none" stroke="#d6d0c4" stroke-width="2"/><text x="300" y="310" text-anchor="middle" font-family="Georgia, serif" font-size="22" fill="#57534e">${item.category.categoryName}</text><text x="300" y="365" text-anchor="middle" font-family="Georgia, serif" font-size="26" font-weight="bold" fill="#1c1917">${item.clothingName}</text><text x="300" y="410" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#a84b2c">Warna: ${item.color}</text></svg>`;
+  return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+}
+
+function createState(customer, admin, categories, catalog) {
+  return {
+    customer, admin, categories, catalog,
+    get rentals() { return customer.rentals; },
+    get returns() { return customer.rentals.map(r => r.getReturn()).filter(Boolean).sort((a, b) => a.finalizationOrder - b.finalizationOrder); },
+    get invoices() { return customer.rentals.map(r => r.getInvoice()).filter(i => i.published).sort((a, b) => a.publicationOrder - b.publicationOrder); },
+    get logs() { return admin.managedLogs; }
+  };
+}
+
+function defaultState() {
+  const categories = [
+    new ClothingCategory(1, 'Formal', 'Busana resmi untuk wisuda, jamuan bisnis, dan resepsi.'),
+    new ClothingCategory(2, 'Pesta & Gaun', 'Gaun malam dan gaun pesta dengan material istimewa.'),
+    new ClothingCategory(3, 'Kostum Tematik', 'Kostum karakter untuk pertunjukan panggung, festival, dan drama.')
+  ];
+  const catalog = [
+    new Suit(1, 'Jas Tuxedo Standar Hitam', 'L', 'Hitam Arang', 100000, 4, categories[0], 25000),
+    new Suit(2, 'Jas Formal Midnight Navy', 'XL', 'Navy Tua', 220000, 3, categories[0], 35000),
+    new Dress(3, 'Gaun Malam A-Line Sutra', 'M', 'Merah Marun', 175000, 3, categories[1], 'A-Line Klasik'),
+    new Dress(4, 'Gaun Ballgown Glamour', 'S', 'Emerald Green', 320000, 2, categories[1], 'Ballgown Satin'),
+    new Costume(5, 'Kostum Bajak Laut Petualang', 'L', 'Cokelat Kulit', 95000, 3, categories[2], 'Bajak Laut Karibia', 20000),
+    new Costume(6, 'Kostum Ksatria Tradisional', 'M', 'Hitam Emas', 130000, 2, categories[2], 'Ksatria Kerajaan', 30000)
+  ];
+  const customer = new Customer('Reka Wardhana', 'reka@wardhana.id', 'customer123');
+  const admin = new Admin('Admin Atelier', 'admin@atelier-rent.id', 'admin123');
+  new InventoryLog(null, admin, 'SYSTEM', 0,
+    'Sistem siap: 6 koleksi busana awal berhasil didaftarkan ke inventaris atelier.').record();
+  return createState(customer, admin, categories, catalog);
+}
+
+// Records deliberately contain IDs instead of back-references; JSON never serializes the cyclic graph.
+function serializeState(current) {
+  const userRecord = user => ({
+    name: user.name, email: user.email, password: user.password, phone: user.phone,
+    address: user.address, createdAt: user.createdAt
+  });
+  return {
+    schemaVersion: 2,
+    nextIds: { ...nextIds },
+    customer: userRecord(current.customer),
+    admin: userRecord(current.admin),
+    categories: current.categories.map(c => ({
+      categoryId: c.categoryId, categoryName: c.categoryName, description: c.description
+    })),
+    catalog: current.catalog.map(c => ({
+      kind: c.constructor.name, clothingId: c.clothingId, clothingName: c.clothingName,
+      size: c.size, color: c.color, rentalPrice: c.getRentalPrice(), stock: c.stock,
+      condition: c.condition, description: c.description, categoryId: c.category.categoryId,
+      ...(c instanceof Dress ? { dressStyle: c.dressStyle } : {}),
+      ...(c instanceof Suit ? { dryCleaningFee: c.dryCleaningFee } : {}),
+      ...(c instanceof Costume ? { theme: c.theme, accessoryFee: c.accessoryFee } : {})
+    })),
+    rentals: current.customer.viewRentalHistory().map(r => ({
+      rentalId: r.rentalId, rentalDate: r.rentalDate, plannedReturnDate: r.plannedReturnDate,
+      actualReturnDate: r.actualReturnDate, status: r.status, totalPrice: r.totalPrice,
+      createdAt: r.createdAt, legacyPaidAmount: r.legacyPaidAmount,
+      items: r.items.map(i => ({
+        rentalItemId: i.rentalItemId, clothingId: i.clothing.clothingId, clothingName: i.clothingName,
+        quantity: i.quantity, rentalDays: i.rentalDays, pricePerDay: i.pricePerDay,
+        additionalFee: i.additionalFee, subtotal: i.subtotal
+      })),
+      payments: r.getPayments().map(p => ({
+        kind: p.constructor.name, paymentId: p.paymentId, paymentDate: p.paymentDate,
+        amount: p.amount, paymentStatus: p.paymentStatus,
+        ...(p instanceof CashPayment ? { cashReceived: p.cashReceived } : {}),
+        ...(p instanceof TransferPayment ? { bankName: p.bankName } : {}),
+        ...(p instanceof EWalletPayment ? { provider: p.provider } : {})
+      })),
+      invoice: {
+        invoiceId: r.invoice.invoiceId, invoiceNumber: r.invoice.invoiceNumber,
+        issueDate: r.invoice.issueDate, totalAmount: r.invoice.totalAmount,
+        published: r.invoice.published, publicationOrder: r.invoice.publicationOrder
+      },
+      rentalReturn: r.getReturn() ? {
+        returnId: r.rentalReturn.returnId, returnDate: r.rentalReturn.returnDate,
+        conditionOnReturn: r.rentalReturn.conditionOnReturn, totalFee: r.rentalReturn.totalFee,
+        notes: r.rentalReturn.notes, finalized: r.rentalReturn.finalized,
+        finalizationOrder: r.rentalReturn.finalizationOrder
+      } : null
+    })),
+    logs: current.logs.map(l => ({
+      inventoryLogId: l.inventoryLogId, clothingId: l.clothing ? l.clothing.clothingId : null,
+      changeType: l.changeType, quantityChanged: l.quantityChanged, notes: l.notes, createdAt: l.createdAt
+    }))
+  };
+}
+
+function rehydrateState(record) {
+  if (record.schemaVersion !== 2) throw new Error('Versi data demo tidak didukung.');
+  for (const [kind, value] of Object.entries(record.nextIds || {})) {
+    positiveInteger(value, 'Urutan ID');
+    nextIds[kind] = Math.max(nextIds[kind] || 1, value);
+  }
+  const seen = new Map();
+  const id = (kind, value) => {
+    if (!seen.has(kind)) seen.set(kind, new Set());
+    if (seen.get(kind).has(value)) throw new Error('ID data tersimpan duplikat.');
+    seen.get(kind).add(value);
+    return reserveId(kind, value);
+  };
+  const customer = new Customer(record.customer.name, record.customer.email, record.customer.password,
+    record.customer.phone, record.customer.address, record.customer.createdAt);
+  const admin = new Admin(record.admin.name, record.admin.email, record.admin.password,
+    record.admin.phone, record.admin.address, record.admin.createdAt);
+  const categories = record.categories.map(c => new ClothingCategory(id('category', c.categoryId), c.categoryName, c.description));
+  const catalog = record.catalog.map(c => {
+    const category = categories.find(k => k.categoryId === c.categoryId);
+    const args = [id('clothing', c.clothingId), c.clothingName, c.size, c.color, c.rentalPrice, c.stock, category];
+    let clothing;
+    if (c.kind === 'Dress') clothing = new Dress(...args, c.dressStyle, c.description);
+    else if (c.kind === 'Suit') clothing = new Suit(...args, c.dryCleaningFee, c.description);
+    else if (c.kind === 'Costume') clothing = new Costume(...args, c.theme, c.accessoryFee, c.description);
+    else throw new Error('Jenis busana tersimpan tidak dikenal.');
+    clothing.setCondition(c.condition);
+    return clothing;
+  });
+  const findClothing = clothingId => {
+    const clothing = catalog.find(c => c.clothingId === clothingId);
+    if (!clothing) throw new Error('Busana terkait data historis tidak ditemukan.');
+    return clothing;
+  };
+  for (const data of record.rentals) {
+    // Hydration must not run constructors that reserve stock or register another payment/invoice.
+    if (!Array.isArray(data.items) || data.items.length === 0) throw new Error('Rincian sewa tersimpan tidak lengkap.');
+    const items = data.items.map(i => {
+      const item = Object.assign(Object.create(RentalItem.prototype), {
+        rentalItemId: id('item', i.rentalItemId), clothing: findClothing(i.clothingId),
+        clothingName: i.clothingName, quantity: positiveInteger(i.quantity, 'Jumlah unit'),
+        rentalDays: positiveInteger(i.rentalDays, 'Durasi sewa'),
+        pricePerDay: nonnegative(i.pricePerDay, 'Tarif sewa historis'),
+        additionalFee: nonnegative(i.additionalFee, 'Biaya tambahan historis'), subtotal: i.subtotal
+      });
+      if (item.calculateSubtotal() !== i.subtotal) throw new Error('Subtotal historis tidak konsisten.');
+      return Object.freeze(item);
+    });
+    const rental = new Rental(RESTORE, {
+      rentalId: id('rental', data.rentalId), customer,
+      rentalDate: requireDate(data.rentalDate), plannedReturnDate: requireDate(data.plannedReturnDate),
+      actualReturnDate: null, status: 'RENTED', totalPrice: 0, createdAt: requireDate(data.createdAt),
+      legacyPaidAmount: nonnegative(data.legacyPaidAmount, 'Saldo pembayaran historis'),
+      items, payments: [], invoice: null, rentalReturn: null
+    });
+    rental.calculateTotal();
+    if (rental.totalPrice !== data.totalPrice) throw new Error('Total sewa historis tidak konsisten.');
+    for (const p of data.payments) {
+      const types = { CashPayment, TransferPayment, EWalletPayment };
+      const Type = Object.hasOwn(types, p.kind) ? types[p.kind] : null;
+      if (!Type || !['PENDING', 'FAILED', 'SUCCESS'].includes(p.paymentStatus)) throw new Error('Riwayat pembayaran tidak valid.');
+      const payment = new Type(RESTORE, {
+        paymentId: id('payment', p.paymentId), rental,
+        paymentDate: p.paymentStatus === 'PENDING' ? null : requireDate(p.paymentDate),
+        amount: nonnegative(p.amount, 'Nominal pembayaran'), paymentStatus: p.paymentStatus,
+        cashReceived: p.cashReceived, bankName: p.bankName, provider: p.provider
+      });
+      if (payment.amount === 0) throw new Error('Nominal pembayaran tersimpan tidak valid.');
+      if (payment.paymentStatus === 'SUCCESS') payment.validatePayment();
+      rental.registerPayment(payment);
+    }
+    if (data.rentalReturn) {
+      const result = data.rentalReturn;
+      if (result.finalized !== true) throw new Error('Pengembalian tersimpan belum difinalisasi.');
+      const restoredReturn = new RentalReturn(RESTORE, {
+        returnId: id('return', result.returnId), rental, returnDate: requireDate(result.returnDate),
+        conditionOnReturn: result.conditionOnReturn, totalFee: nonnegative(result.totalFee, 'Denda historis'),
+        notes: result.notes, finalized: true, finalizationOrder: id('finalization', result.finalizationOrder)
+      });
+      if (restoredReturn.returnDate < rental.rentalDate ||
+          data.actualReturnDate !== restoredReturn.returnDate) throw new Error('Tanggal pengembalian historis tidak konsisten.');
+      rental.completeReturn(restoredReturn);
+    }
+    rental.updateStatus(data.status);
+    if (rental.plannedReturnDate < rental.rentalDate ||
+        rental.paidAmount > rental.totalPrice + rental.returnFee) throw new Error('Saldo atau jadwal sewa historis tidak konsisten.');
+    if (!data.invoice) throw new Error('Invoice milik sewa tidak ditemukan.');
+    new Invoice(RESTORE, {
+      invoiceId: id('invoice', data.invoice.invoiceId), rental,
+      invoiceNumber: data.invoice.invoiceNumber, issueDate: requireDate(data.invoice.issueDate),
+      published: data.invoice.published === true,
+      publicationOrder: data.invoice.published ? id('publication', data.invoice.publicationOrder) : 0
+    });
+    if (rental.invoice.published && rental.paidAmount === 0) throw new Error('Invoice terbit tanpa pembayaran historis.');
+    customer.registerRental(rental);
+  }
+  for (const l of record.logs) {
+    const log = Object.assign(Object.create(InventoryLog.prototype), {
+      inventoryLogId: id('log', l.inventoryLogId), clothing: l.clothingId === null ? null : findClothing(l.clothingId),
+      admin, changeType: l.changeType, quantityChanged: l.quantityChanged,
+      notes: l.notes, createdAt: l.createdAt ? requireDate(l.createdAt) : null
+    });
+    Object.freeze(log).record();
+  }
+  return createState(customer, admin, categories, catalog);
+}
+
+function migrateLegacy(old) {
+  const record = serializeState(defaultState());
+  record.customer = { ...record.customer, ...old.customer };
+  record.admin = { ...record.admin, ...old.admin };
+  record.categories = old.categories;
+  record.catalog = old.catalog.map(c => ({
+    kind: c.type, clothingId: c.clothingId, clothingName: c.clothingName, size: c.size, color: c.color,
+    rentalPrice: c.rentalPricePerDay, stock: c.stock, condition: c.condition || 'Baik',
+    description: c.description || '', categoryId: c.category.categoryId,
+    dressStyle: c.extra.dressStyle, dryCleaningFee: c.extra.dryCleaningFee,
+    theme: c.extra.theme, accessoryFee: c.extra.accessoryFee
+  }));
+  if ([...old.returns, ...old.invoices].some(x => !old.rentals.some(r => r.rentalId === x.rentalId))) {
+    throw new Error('Transaksi terkait invoice atau pengembalian lama tidak ditemukan.');
+  }
+  record.rentals = old.rentals.map(r => {
+    reserveId('rental', r.rentalId);
+    const returns = old.returns.filter(x => x.rentalId === r.rentalId);
+    const invoices = old.invoices.filter(x => x.rentalId === r.rentalId);
+    if (returns.length > 1 || invoices.length > 1) throw new Error('Sewa lama memiliki invoice atau pengembalian ganda.');
+    const result = returns[0];
+    const invoice = invoices[0];
+    if ((r.status === 'RETURNED') !== Boolean(result) || (!result && r.returnFee > 0)) {
+      throw new Error('Rincian pengembalian lama tidak lengkap.');
+    }
+    return {
+      rentalId: r.rentalId, rentalDate: r.rentalDate, plannedReturnDate: r.plannedReturnDate,
+      actualReturnDate: result ? result.returnDate : null, status: r.status, totalPrice: r.totalPrice,
+      createdAt: r.rentalDate,
+      // The old schema kept only an aggregate: preserve it, never invent method/date/payment evidence.
+      legacyPaidAmount: nonnegative(r.paidAmount, 'Saldo pembayaran lama'),
+      items: r.items.map(i => ({ ...i, rentalItemId: nextId('item') })),
+      payments: [],
+      invoice: {
+        invoiceId: nextId('invoice'), invoiceNumber: invoice ? invoice.invoiceNumber : 'INV-' + r.rentalId,
+        issueDate: invoice ? invoice.issueDate : r.rentalDate,
+        totalAmount: r.totalPrice + (result ? result.fee : 0), published: Boolean(invoice),
+        publicationOrder: invoice ? old.invoices.indexOf(invoice) + 1 : 0
+      },
+      rentalReturn: result ? {
+        returnId: nextId('return'), returnDate: result.returnDate, conditionOnReturn: result.condition,
+        totalFee: result.fee, notes: result.notes, finalized: true,
+        finalizationOrder: old.returns.indexOf(result) + 1
+      } : null
+    };
+  });
+  // Original string logs have no reliable clothing, quantity, or timestamp metadata.
+  record.logs = old.logs.map(notes => ({
+    inventoryLogId: nextId('log'), clothingId: null, changeType: 'LEGACY',
+    quantityChanged: null, notes, createdAt: null
+  }));
+  if (old.nextRentalId) positiveInteger(old.nextRentalId, 'Urutan sewa lama');
+  nextIds.rental = Math.max(nextIds.rental || 1, old.nextRentalId || 1);
+  record.nextIds = { ...nextIds };
+  return record;
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultState();
+    const parsed = JSON.parse(raw);
+    const legacy = parsed.schemaVersion === undefined;
+    const restored = rehydrateState(legacy ? migrateLegacy(parsed) : parsed);
+    if (legacy) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeState(restored)));
+      loadNotice = 'Data demo lama berhasil dimigrasikan. Saldo pembayaran historis dipertahankan; metode dan bukti transaksi lama tidak tersedia.';
+    }
+    return restored;
+  } catch (error) {
+    storageBlocked = true;
+    loadNotice = 'Data demo tersimpan tidak dapat dimuat: ' + error.message +
+      ' Data asli tidak diubah. Gunakan Reset Sesi Demo untuk memulai ulang.';
+    return defaultState();
+  }
+}
+
+let state = loadState();
+let ui = { view: 'katalog', filterCat: 0, search: '', selectedClothingId: 3, selectedRentalId: 0, selectedInvoiceId: 0 };
+
+function saveState() {
+  if (storageBlocked) throw new Error('Data tersimpan belum dapat dimuat. Reset Sesi Demo diperlukan sebelum menyimpan.');
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeState(state)));
+}
+
+function rp(num) {
+  return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+}
+
+function fmtDate(iso) {
+  if (!iso) return '-';
+  const d = new Date(iso + 'T00:00:00');
+  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function todayIso() {
+  const now = new Date();
+  const offset = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
+}
+
+function addDaysIso(iso, days) {
+  requireDate(iso);
+  if (!Number.isSafeInteger(days)) throw new Error('Selisih hari tidak valid.');
+  const d = new Date(iso + 'T00:00:00');
+  d.setDate(d.getDate() + days);
+  return localIso(d);
+}
+
+function outstanding(r) {
+  return r.getOutstanding();
+}
+
+function showFlash(msg, type = 'success') {
+  const map = { success: 'alert-success', danger: 'alert-danger', warning: 'alert-warning', info: 'alert-secondary' };
+  document.getElementById('flashHost').innerHTML = `
+    <div class="alert ${map[type] || 'alert-secondary'} alert-dismissible fade show mb-4" role="alert">
+      ${msg}
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+    </div>`;
+}
+
+// Authentication belongs to this browser session, never to the persisted domain graph.
+const AUTH_KEY = 'atelier_rent_auth_v1';
+const AUTH_RETURN_KEY = 'atelier_rent_auth_return_v1';
+const VIEW_NAMES = ['katalog', 'login', 'sewa', 'pembayaran', 'pengembalian', 'invoice', 'admin'];
+let signedInUser = restoreAuth();
+let loginDestination = restoreLoginDestination();
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+}
+
+function currentUser() {
+  return signedInUser === state.customer || signedInUser === state.admin ? signedInUser : null;
+}
+
+function restoreAuth() {
+  try {
+    const record = JSON.parse(sessionStorage.getItem(AUTH_KEY));
+    return [state.customer, state.admin].find(user =>
+      record && record.role === user.getRole() && record.email === user.email) || null;
+  } catch {
+    return null;
+  }
+}
+
+function safeDestination(value) {
+  const view = value && VIEW_NAMES.includes(value.view) ? value.view : 'katalog';
+  const selected = state.catalog.find(c => c.clothingId === ui.selectedClothingId) || state.catalog[0];
+  const clothing = value && Number.isSafeInteger(value.clothingId)
+    ? state.catalog.find(c => c.clothingId === value.clothingId) : null;
+  return { view, clothingId: (clothing || selected).clothingId };
+}
+
+function restoreLoginDestination() {
+  try {
+    const destination = safeDestination(JSON.parse(sessionStorage.getItem(AUTH_RETURN_KEY)));
+    return destination.view === 'login' ? safeDestination(null) : destination;
+  } catch {
+    return safeDestination(null);
+  }
+}
+
+function rememberDestination(view) {
+  loginDestination = safeDestination({ view, clothingId: ui.selectedClothingId });
+  try { sessionStorage.setItem(AUTH_RETURN_KEY, JSON.stringify(loginDestination)); } catch {}
+}
+
+function clearAuth() {
+  signedInUser = null;
+  try { sessionStorage.removeItem(AUTH_KEY); } catch {}
+}
+
+function clearLoginDestination() {
+  loginDestination = safeDestination(null);
+  try { sessionStorage.removeItem(AUTH_RETURN_KEY); } catch {}
+}
+
+function roleAllows(view, user) {
+  if (view === 'katalog' || view === 'login') return true;
+  if (!user) return false;
+  if (view === 'admin') return user === state.admin;
+  if (view === 'sewa') return user === state.customer;
+  return true;
+}
+
+function requireViewAccess(view) {
+  if (!VIEW_NAMES.includes(view)) { ui.view = 'katalog'; return true; }
+  const user = currentUser();
+  if (roleAllows(view, user)) return true;
+  if (!user) {
+    rememberDestination(view);
+    ui.view = 'login';
+  } else {
+    ui.view = view;
+  }
+  return false;
+}
+
+function restoreRoute() {
+  const hash = window.location.hash;
+  if (['#gridKoleksi', '#cara-sewa', '#adminOverview', '#adminRestock', '#adminLogs'].includes(hash)) return false;
+  const route = /^#(katalog|login|sewa|pembayaran|pengembalian|invoice|admin)(?:\?clothing_id=([1-9]\d*))?$/.exec(hash);
+  const clothingId = route && route[2] ? Number(route[2]) : ui.selectedClothingId;
+  const validId = Number.isSafeInteger(clothingId) && state.catalog.some(c => c.clothingId === clothingId);
+  const destination = safeDestination(route && validId ? { view: route[1], clothingId } : null);
+  ui.view = destination.view;
+  ui.selectedClothingId = destination.clothingId;
+  return true;
+}
+
+function renderLogin() {
+  return `
+    <section class="auth-layout" aria-labelledby="loginTitle">
+      <div class="auth-visual">
+        <img src="assets/images/hero.webp" alt="Busana pilihan untuk momen istimewa" width="1000" height="1100">
+      </div>
+      <div class="auth-panel">
+        <div class="page-intro">
+          <h1 id="loginTitle">Masuk ke Atelier</h1>
+          <p>Koleksi dapat dijelajahi tanpa akun. Masuk untuk menyewa dan mengelola transaksi.</p>
+        </div>
+        ${currentUser() ? `<p class="form-text">Saat ini masuk sebagai ${escapeHtml(currentUser().name)} (${currentUser().getRole()}). Gunakan kredensial akun lain untuk berganti peran.</p>` : ''}
+        <div id="loginError" class="auth-error d-none" role="alert" aria-live="polite"></div>
+        <form id="loginForm" onsubmit="handleLoginSubmit(event)">
+          <div class="mb-3">
+            <label for="loginEmail" class="form-label">Email</label>
+            <input type="email" id="loginEmail" name="email" class="form-control" autocomplete="username" required>
+          </div>
+          <div class="mb-4">
+            <label for="loginPassword" class="form-label">Kata sandi</label>
+            <input type="password" id="loginPassword" name="password" class="form-control" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-atelier w-100">Masuk</button>
+        </form>
+        <p class="mt-3"><a href="#katalog" onclick="goView('katalog'); return false;">Kembali ke koleksi</a></p>
+        <aside class="auth-demo" aria-label="Akun demo lokal">
+          <h2 class="h6">Akun demo lokal</h2>
+          <p class="small">Customer: <code>${escapeHtml(state.customer.email)}</code><br>Kata sandi: <code>${escapeHtml(state.customer.password)}</code></p>
+          <p class="small">Admin: <code>${escapeHtml(state.admin.email)}</code><br>Kata sandi: <code>${escapeHtml(state.admin.password)}</code></p>
+          <p class="form-text mb-0">HTML ini adalah demo lokal, tanpa registrasi atau server autentikasi. Data akun tersimpan tetap digunakan. Versi PHP memeriksa akses di server.</p>
+        </aside>
+      </div>
+    </section>`;
+}
+
+function handleLoginSubmit(e) {
+  e.preventDefault();
+  const form = document.getElementById('loginForm');
+  if (!form.reportValidity()) return;
+  const email = document.getElementById('loginEmail').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  const user = [state.customer, state.admin].find(account => account.login(email, password));
+  let error = '';
+  if (!user) {
+    error = 'Email atau kata sandi tidak sesuai. Periksa akun demo di bawah formulir.';
+  } else {
+    try {
+      sessionStorage.setItem(AUTH_KEY, JSON.stringify({ role: user.getRole(), email: user.email }));
+    } catch {
+      error = 'Penyimpanan sesi tidak tersedia. Izinkan sessionStorage di browser agar dapat masuk.';
+    }
+  }
+  if (error) {
+    const message = document.getElementById('loginError');
+    message.textContent = error;
+    message.classList.remove('d-none');
+    document.getElementById('loginPassword').value = '';
+    document.getElementById('loginPassword').focus();
+    return;
+  }
+  signedInUser = user;
+  const destination = safeDestination(loginDestination);
+  clearLoginDestination();
+  ui.selectedClothingId = destination.clothingId;
+  const allowed = roleAllows(destination.view, user);
+  goView(allowed ? destination.view : 'katalog');
+  showFlash(allowed ? 'Berhasil masuk. Silakan lanjutkan pilihan Anda.' :
+    'Berhasil masuk. Tujuan sebelumnya tidak tersedia untuk peran akun ini.', allowed ? 'success' : 'warning');
+}
+
+function beginAccountSwitch() {
+  rememberDestination(ui.view);
+  goView('login');
+}
+
+function renderAccessDenied() {
+  const booking = ui.view === 'sewa';
+  return `<div class="page-intro"><h1>${booking ? 'Masuk sebagai Customer untuk menyewa' : 'Akses khusus Admin'}</h1></div>
+    <div class="atelier-empty">
+      <p class="text-muted mb-3">${booking ? 'Admin dapat mengelola pembayaran dan pengembalian, tetapi tidak membuat sewa atas nama pelanggan.' : 'Inventaris dan penambahan stok hanya tersedia untuk akun Admin.'}</p>
+      <button type="button" class="btn btn-atelier" onclick="beginAccountSwitch()">Masuk dengan akun ${booking ? 'Customer' : 'Admin'}</button>
+      <button type="button" class="btn btn-atelier-outline" onclick="goView('katalog')">Kembali ke koleksi</button>
+    </div>`;
+}
+
+function logout() {
+  clearAuth();
+  clearLoginDestination();
+  bootstrap.Modal.getInstance(document.getElementById('detailModal'))?.hide();
+  document.getElementById('flashHost').textContent = '';
+  goView('katalog');
+  showFlash('Anda telah keluar. Data sewa dan stok tetap tersimpan.', 'info');
+}
+
+function updateBadges() {
+  const payCount = state.rentals.filter(r => outstanding(r) > 0).length;
+  const retCount = state.rentals.filter(r => r.status === 'RENTED').length;
+  const bPay = document.getElementById('badgePay');
+  const bRet = document.getElementById('badgeRet');
+  bPay.textContent = payCount;
+  bPay.classList.toggle('d-none', !currentUser() || payCount === 0);
+  bRet.textContent = retCount;
+  bRet.classList.toggle('d-none', !currentUser() || retCount === 0);
+
+  document.querySelectorAll('.atelier-nav-link').forEach(a => {
+    a.classList.toggle('active', a.dataset.view === ui.view);
+  });
+  const user = currentUser();
+  document.querySelectorAll('[data-auth-only]').forEach(el => el.classList.toggle('d-none', !user));
+  document.querySelectorAll('[data-admin-only]').forEach(el => el.classList.toggle('d-none', user !== state.admin));
+  document.querySelectorAll('[data-customer-link]').forEach(el => el.classList.toggle('d-none', user === state.admin));
+  document.getElementById('btnResetDemo').classList.toggle('d-none', !user);
+  document.getElementById('sessionIdentity').textContent = user ? `${user.getRole()}: ${user.name}` : 'Tamu';
+  document.getElementById('navAuth').innerHTML = user
+    ? `<span class="nav-identity">${escapeHtml(user.name)} <span class="text-muted">${user.getRole()}</span></span><button type="button" class="btn btn-sm btn-atelier-outline" onclick="logout()">Keluar</button>`
+    : '<span class="nav-identity">Tamu</span><button type="button" class="btn btn-sm btn-atelier" onclick="goView(\'login\')">Masuk</button>';
+}
+
+function renderKatalog() {
+  const list = state.catalog.filter(b => {
+    if (ui.filterCat > 0 && b.category.categoryId !== ui.filterCat) return false;
+    if (ui.search.trim() !== '') {
+      const q = ui.search.toLowerCase();
+      return (b.clothingName + ' ' + b.color + ' ' + b.category.categoryName).toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  const filtered = ui.filterCat > 0 || ui.search.trim() !== '';
+  const categoryImages = { 1: 'suit', 2: 'dress', 3: 'costume' };
+  const categoryLabels = { 1: 'Formal', 2: 'Gaun', 3: 'Kostum' };
+
+  return `
+    ${!filtered ? `
+      <section class="rentique-hero" aria-labelledby="heroTitle">
+        <div class="rentique-hero-copy">
+          <h1 class="hero-title" id="heroTitle">Dress for<br><em>the moment.</em></h1>
+          <p class="hero-lead">Sewa gaun, jas, dan kostum pilihan untuk setiap momen istimewamu.</p>
+          <div class="hero-actions">
+            <a href="#gridKoleksi" class="btn btn-atelier">Jelajahi koleksi</a>
+            <button type="button" class="btn btn-atelier-outline" onclick="goView('sewa')">Mulai sewa</button>
+          </div>
+        </div>
+        <div class="rentique-hero-visual">
+          <img src="assets/images/hero.webp" alt="Model mengenakan gaun panjang berlipit dengan bahu terbuka" width="1000" height="1100" fetchpriority="high">
+        </div>
+      </section>
+      <section class="rentique-section" aria-labelledby="categoryTitle">
+        <div class="section-heading">
+          <h2 id="categoryTitle">Jelajahi per kategori</h2>
+          <a href="#gridKoleksi">Lihat semua</a>
+        </div>
+        <div class="category-grid">
+          ${state.categories.map(k => `
+            <a class="category-card" href="#gridKoleksi" onclick="ui.filterCat=${k.categoryId}; render();">
+              <img src="assets/images/${categoryImages[k.categoryId] || 'suit'}.webp" alt="" width="800" height="1000" loading="lazy">
+              <div class="category-caption"><h3>${categoryLabels[k.categoryId] || k.categoryName}</h3><span aria-hidden="true">↗</span></div>
+            </a>`).join('')}
+        </div>
+      </section>
+    ` : ''}
+    <section class="rentique-section" id="gridKoleksi" aria-labelledby="collectionTitle">
+      <div class="section-heading">
+        <div>
+          <h2 id="collectionTitle">Koleksi Atelier</h2>
+          <p class="text-muted mb-0">Temukan busana untuk agenda berikutnya.</p>
+        </div>
+      </div>
+      <div class="catalog-toolbar">
+        <div class="d-flex flex-wrap gap-2" role="group" aria-label="Kategori busana">
+          <button type="button" class="filter-chip ${ui.filterCat === 0 ? 'active' : ''}" aria-pressed="${ui.filterCat === 0}" onclick="ui.filterCat=0; render(); document.getElementById('gridKoleksi').scrollIntoView();">Semua</button>
+          ${state.categories.map(k => `<button type="button" class="filter-chip ${ui.filterCat === k.categoryId ? 'active' : ''}" aria-pressed="${ui.filterCat === k.categoryId}" onclick="ui.filterCat=${k.categoryId}; render(); document.getElementById('gridKoleksi').scrollIntoView();">${k.categoryName}</button>`).join('')}
+        </div>
+        <div class="w-100" style="max-width:320px;">
+          <label for="searchInput" class="visually-hidden">Cari busana</label>
+          <input type="search" id="searchInput" class="form-control" value="" placeholder="Cari busana atau warna…" oninput="ui.search=this.value; render();">
+        </div>
+      </div>
+      <div class="catalog-results">
+        <span>${list.length} dari ${state.catalog.length} busana</span>
+        ${filtered ? `<button type="button" class="btn btn-sm btn-atelier-outline" onclick="ui.filterCat=0; ui.search=''; render(); document.getElementById('gridKoleksi').scrollIntoView();">Hapus filter</button>` : ''}
+      </div>
+      ${list.length === 0 ? `
+        <div class="atelier-empty">
+          <h3 class="h5 mb-2">Busana tidak ditemukan</h3>
+          <p class="text-muted mb-3">Coba kata kunci lain atau tampilkan semua koleksi.</p>
+          <button type="button" class="btn btn-atelier" onclick="ui.filterCat=0; ui.search=''; render(); document.getElementById('gridKoleksi').scrollIntoView();">Tampilkan Semua Koleksi</button>
+        </div>
+      ` : `
+        <div class="catalog-grid">
+          ${list.map(b => {
+            const m = MEDIA_MAP[b.clothingId] || { url: '' };
+            const sur = b.getSurchargePerUnit();
+            const surLabel = b instanceof Suit ? 'Dry cleaning' : 'Aksesori';
+            return `
+              <article class="garment-card">
+                <div class="garment-media-wrap">
+                  <img src="${m.url}" alt="${b.clothingName}" width="600" height="800" loading="lazy" class="garment-img" onerror="this.onerror=null;this.src='${makeFallbackSvg(b)}';">
+                </div>
+                <div class="garment-body">
+                  <div class="garment-meta"><span>${b.category.categoryName}</span><span>Ukuran ${b.size}</span></div>
+                  <h3 class="garment-title">${b.clothingName}</h3>
+                  <div><span class="price-figure">${rp(b.getRentalPrice())}</span> <span class="price-unit">/ hari</span></div>
+                  <span class="stock-pill ${b.stock > 0 ? 'ready' : 'empty'}">${b.stock > 0 ? 'Tersedia ' + b.stock + ' unit' : 'Stok Habis'}</span>
+                  ${sur > 0 ? `<p class="garment-surcharge">${surLabel} ${rp(sur)} / unit</p>` : ''}
+                  <div class="garment-actions mt-auto">
+                    <button type="button" class="btn btn-sm btn-atelier" ${b.stock <= 0 ? 'disabled' : ''} onclick="ui.selectedClothingId=${b.clothingId}; goView('sewa');">${b.stock > 0 ? 'Sewa Busana Ini' : 'Stok Habis'}</button>
+                    <button type="button" class="btn btn-sm btn-atelier-outline" onclick="openDetail(${b.clothingId})" aria-label="Lihat detail ${b.clothingName}">Lihat Detail Busana</button>
+                  </div>
+                </div>
+              </article>`;
+          }).join('')}
+        </div>
+      `}
+    </section>
+    ${!filtered ? `
+      <section class="rentique-section" id="cara-sewa" aria-labelledby="howTitle">
+        <div class="section-heading"><h2 id="howTitle">Cara sewa</h2></div>
+        <ol class="rental-progress">
+          <li><h3 class="h5">Temukan pilihanmu</h3><p>Pilih busana di koleksi, lalu tentukan durasi dan jumlah unit pada formulir sewa.</p></li>
+          <li><h3 class="h5">Konfirmasi dan bayar</h3><p>Periksa rincian biaya. Bayar dengan tunai, transfer bank, atau dompet digital untuk menerbitkan invoice.</p></li>
+          <li><h3 class="h5">Kenakan dan kembalikan</h3><p>Kembalikan sesuai jadwal sewa. Keterlambatan dikenakan denda Rp 10.000 per hari per transaksi.</p></li>
+        </ol>
+      </section>
+    ` : ''}
+  `;
+}
+
+function renderSewa() {
+  const item = state.catalog.find(c => c.clothingId === ui.selectedClothingId) || state.catalog.find(c => c.stock > 0) || state.catalog[0];
+  ui.selectedClothingId = item.clothingId;
+  const m = MEDIA_MAP[item.clothingId] || { url: '' };
+  const sur = item.getSurchargePerUnit();
+  const est = (item.getRentalPrice() * 2) + sur;
+
+  return `
+    <div class="page-intro">
+      <h1>Sewa busana</h1>
+      <p>Pilih busana, durasi, dan jumlah unit. Periksa rincian biaya sebelum melanjutkan ke pembayaran.</p>
+    </div>
+    <div class="row g-4 align-items-start">
+      <div class="col-lg-7">
+        <div class="atelier-panel">
+          <h2 class="h4 mb-3">Rincian Reservasi</h2>
+          <form onsubmit="handleSewaSubmit(event)">
+            <div class="mb-3">
+              <label for="sewaClothing" class="form-label">Pilih Busana</label>
+              <select id="sewaClothing" class="form-select" onchange="ui.selectedClothingId=parseInt(this.value,10); render();">
+                ${state.catalog.map(c => `<option value="${c.clothingId}" ${c.clothingId === item.clothingId ? 'selected' : ''}>${c.clothingName} (Stok: ${c.stock} unit) | ${rp(c.getRentalPrice())}/hari</option>`).join('')}
+              </select>
+            </div>
+            <div class="row g-3 mb-3">
+              <div class="col-sm-6">
+                <label for="sewaDays" class="form-label">Durasi Sewa (Hari)</label>
+                <input type="number" id="sewaDays" class="form-control" min="1" max="30" value="2" required oninput="updateSewaEst()">
+              </div>
+              <div class="col-sm-6">
+                <label for="sewaQty" class="form-label">Jumlah Unit (Qty)</label>
+                <input type="number" id="sewaQty" class="form-control" min="1" max="${Math.max(1, item.stock)}" value="1" required oninput="updateSewaEst()">
+              </div>
+            </div>
+            <div class="mb-4">
+              <label for="sewaCust" class="form-label">Pelanggan Peminjam</label>
+              <input type="text" id="sewaCust" class="form-control" value="${escapeHtml(state.customer.name)} (${escapeHtml(state.customer.email)})" readonly style="background:var(--bg-canvas);">
+            </div>
+            <button type="submit" class="btn btn-atelier w-100" ${item.stock <= 0 ? 'disabled' : ''}>${item.stock > 0 ? 'Konfirmasi & Lanjut ke Pembayaran' : 'Stok Busana Habis'}</button>
+          </form>
+        </div>
+      </div>
+      <div class="col-lg-5">
+        <aside class="atelier-summary">
+          <h2 class="h5 mb-3">Pratinjau &amp; Estimasi Biaya</h2>
+          <img src="${m.url}" alt="${item.clothingName}" width="600" height="450" class="thumb-preview-wide mb-3" onerror="this.onerror=null;this.src='${makeFallbackSvg(item)}';">
+          <div class="spec-row"><span class="spec-label">Busana</span><span class="spec-val">${item.clothingName}</span></div>
+          <div class="spec-row"><span class="spec-label">Ukuran &amp; Warna</span><span class="spec-val">${item.size} / ${item.color}</span></div>
+          <div class="spec-row"><span class="spec-label">Sisa Stok</span><span class="spec-val">${item.stock} unit</span></div>
+          <div class="spec-row"><span class="spec-label">Tarif per Hari</span><span class="spec-val">${rp(item.getRentalPrice())}</span></div>
+          ${sur > 0 ? `<div class="spec-row"><span class="spec-label">${item instanceof Suit ? 'Biaya Dry Cleaning' : 'Biaya Aksesori'}</span><span class="spec-val">${rp(sur)} / baju</span></div>` : ''}
+          <div class="d-flex justify-content-between align-items-baseline mt-3 pt-3 border-top">
+            <span class="fw-semibold">Perkiraan Total</span>
+            <span class="price-figure" id="estSewaVal">${rp(est)}</span>
+          </div>
+        </aside>
+      </div>
+    </div>
+  `;
+}
+
+function renderPembayaran() {
+  const unpaid = state.rentals.filter(r => outstanding(r) > 0);
+  if (unpaid.length === 0) {
+    return `
+      <div class="page-intro"><h1>Kasir &amp; Pembayaran Sewa</h1><p>Selesaikan pembayaran menggunakan Tunai, Transfer Bank, atau E-Wallet.</p></div>
+      <div class="atelier-empty">
+        <h2 class="h5 mb-2">Tidak Ada Tagihan Menunggu Pembayaran</h2>
+        <p class="text-muted mb-3">Seluruh pesanan sewa sudah lunas atau kamu belum membuat pesanan baru.</p>
+        <button type="button" class="btn btn-atelier" onclick="goView('sewa')">Buat Pesanan Sewa Baru</button>
+      </div>`;
+  }
+  const r = unpaid.find(x => x.rentalId === ui.selectedRentalId) || unpaid[0];
+  ui.selectedRentalId = r.rentalId;
+  const due = outstanding(r);
+
+  return `
+    <div class="page-intro"><h1>Kasir &amp; Pembayaran Sewa</h1><p>Pilih metode pembayaran dan selesaikan sisa tagihan untuk menerbitkan invoice.</p></div>
+    ${unpaid.length > 1 ? `<div class="d-flex flex-wrap gap-2 mb-4">${unpaid.map(x => `<button type="button" class="btn btn-sm ${x.rentalId === r.rentalId ? 'btn-atelier' : 'btn-atelier-outline'}" onclick="ui.selectedRentalId=${x.rentalId}; render();">Sewa #${x.rentalId} (${rp(outstanding(x))})</button>`).join('')}</div>` : ''}
+    <div class="row g-4 align-items-start">
+      <div class="col-lg-7">
+        <div class="atelier-panel">
+          <h2 class="h4 mb-3">Pembayaran Transaksi <span class="font-code">#${r.rentalId}</span></h2>
+          <form onsubmit="handleBayarSubmit(event, ${r.rentalId})">
+            <div class="mb-3">
+              <label for="payMethod" class="form-label">Metode Pembayaran</label>
+              <select id="payMethod" class="form-select" onchange="togglePayMethod(this.value)">
+                <option value="tunai">Uang Tunai</option>
+                <option value="transfer">Transfer Bank</option>
+                <option value="ewallet">Dompet Digital / QRIS</option>
+              </select>
+            </div>
+            <div id="boxTunai" class="mb-3">
+              <label for="payCash" class="form-label">Nominal Uang Tunai Diterima (Rp)</label>
+              <input type="number" id="payCash" class="form-control" min="${due}" value="${due}" step="5000" oninput="updateKembalian(${due})">
+              <div class="form-text" id="helpCash">Minimal sama dengan sisa tagihan: ${rp(due)}.</div>
+            </div>
+            <div id="boxTransfer" class="mb-3 d-none">
+              <label for="payBank" class="form-label">Rekening Bank Tujuan</label>
+              <select id="payBank" class="form-select">
+                <option value="BCA">Bank BCA (8820-192-801)</option>
+                <option value="Mandiri">Bank Mandiri (137-00-1928-111)</option>
+                <option value="BNI">Bank BNI (082-192-3490)</option>
+                <option value="BRI">Bank BRI (0206-01-002931-50)</option>
+              </select>
+            </div>
+            <div id="boxEwallet" class="mb-3 d-none">
+              <label for="payWallet" class="form-label">Penyedia Dompet Digital</label>
+              <select id="payWallet" class="form-select">
+                <option value="QRIS Standar">QRIS Standar</option>
+                <option value="GoPay">GoPay</option>
+                <option value="OVO">OVO</option>
+                <option value="DANA">DANA</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-atelier w-100">Proses Pembayaran &amp; Terbitkan Invoice</button>
+          </form>
+        </div>
+      </div>
+      <div class="col-lg-5">
+        <aside class="atelier-summary">
+          <h2 class="h5 mb-3">Rincian Sewa <span class="font-code">#${r.rentalId}</span></h2>
+          <div class="spec-row"><span class="spec-label">Tanggal Sewa</span><span class="spec-val">${fmtDate(r.rentalDate)}</span></div>
+          <div class="spec-row"><span class="spec-label">Jadwal Kembali</span><span class="spec-val">${fmtDate(r.plannedReturnDate)}</span></div>
+          <div class="spec-row"><span class="spec-label">Total Sewa</span><span class="spec-val">${rp(r.totalPrice)}</span></div>
+          ${r.returnFee > 0 ? `<div class="spec-row"><span class="spec-label">Denda</span><span class="spec-val">${rp(r.returnFee)}</span></div>` : ''}
+          <div class="d-flex justify-content-between align-items-baseline mt-3 pt-2 border-top">
+            <span class="fw-semibold">Sisa Tagihan</span>
+            <span class="price-figure">${rp(due)}</span>
+          </div>
+        </aside>
+      </div>
+    </div>
+  `;
+}
+
+function renderPengembalian() {
+  const active = state.rentals.filter(r => r.status === 'RENTED');
+  return `
+    <div class="page-intro">
+      <h1>Pengembalian busana</h1>
+      <p>Keterlambatan melewati jadwal kembali dikenakan denda Rp 10.000 per hari per transaksi.</p>
+    </div>
+    ${active.length === 0 ? `
+      <div class="atelier-empty mb-4">
+        <h2 class="h5 mb-2">Tidak Ada Busana yang Sedang Disewa</h2>
+        <p class="text-muted mb-3">Semua pesanan sudah dikembalikan atau belum ada sewa aktif.</p>
+        <button type="button" class="btn btn-atelier" onclick="goView('sewa')">Mulai Sewa Busana</button>
+      </div>
+    ` : `
+      <div class="row g-4 mb-5">
+        <div class="col-lg-7">
+          <div class="atelier-panel">
+            <h2 class="h4 mb-3">Formulir Pengembalian</h2>
+            <form onsubmit="handleReturnSubmit(event)">
+              <div class="mb-3">
+                <label for="retRentalId" class="form-label">Transaksi Sewa Aktif</label>
+                <select id="retRentalId" class="form-select">${active.map(r => `<option value="${r.rentalId}">Sewa #${r.rentalId} (Jadwal Kembali: ${fmtDate(r.plannedReturnDate)})</option>`).join('')}</select>
+              </div>
+              <div class="mb-3">
+                <label for="retDate" class="form-label">Tanggal Pengembalian Nyata</label>
+                <input type="date" id="retDate" class="form-control" value="${todayIso()}" required>
+              </div>
+              <div class="mb-3">
+                <label for="retCond" class="form-label">Kondisi Busana</label>
+                <select id="retCond" class="form-select">
+                  <option value="Baik & Lengkap">Baik, Bersih, dan Lengkap</option>
+                  <option value="Baik (Perlu Cuci Standar)">Baik (Perlu cuci kering berkala)</option>
+                  <option value="Noda Ringan">Ada Noda Ringan</option>
+                  <option value="Aksesori Kurang">Aksesori Kurang Lengkap</option>
+                </select>
+              </div>
+              <div class="mb-4">
+                <label for="retNotes" class="form-label">Catatan Pemeriksaan</label>
+                <textarea id="retNotes" class="form-control" rows="2">Semua kelengkapan busana telah diperiksa.</textarea>
+              </div>
+              <button type="submit" class="btn btn-atelier w-100">Simpan Pengembalian &amp; Kembalikan Stok</button>
+            </form>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <aside class="atelier-summary">
+            <h2 class="h5 mb-3">Kebijakan Pengembalian</h2>
+            <p class="small text-muted mb-0">Denda keterlambatan Rp 10.000 per hari dihitung otomatis dari selisih tanggal rencana kembali dan tanggal riil. Stok langsung kembali ke katalog begitu form disimpan.</p>
+          </aside>
+        </div>
+      </div>
+    `}
+    ${state.returns.length > 0 ? `
+      <h2 class="h4 mb-3">Riwayat Pengembalian</h2>
+      <div class="atelier-table-wrap"><div class="table-responsive"><table class="table atelier-table">
+        <thead><tr><th>No. Sewa</th><th>Jadwal</th><th>Riil</th><th>Kondisi</th><th>Denda</th><th>Catatan</th></tr></thead>
+        <tbody>${state.returns.map(x => `<tr><td class="font-code fw-bold">#${x.rental.rentalId}</td><td>${fmtDate(x.rental.plannedReturnDate)}</td><td>${fmtDate(x.returnDate)}</td><td>${x.conditionOnReturn}</td><td class="fw-bold">${rp(x.totalFee)}</td><td>${x.notes}</td></tr>`).join('')}</tbody>
+      </table></div></div>
+    ` : ''}
+  `;
+}
+
+function renderInvoice() {
+  if (state.invoices.length === 0) {
+    return `
+      <div class="page-intro"><h1>Faktur &amp; Invoice Resmi</h1><p>Bukti pembayaran transaksi sewa busana.</p></div>
+      <div class="atelier-empty">
+        <h2 class="h5 mb-2">Belum Ada Invoice Terbit</h2>
+        <p class="text-muted mb-3">Invoice terbit otomatis setelah pembayaran lunas di halaman Kasir.</p>
+        <button type="button" class="btn btn-atelier" onclick="goView('sewa')">Mulai Sewa Busana</button>
+      </div>`;
+  }
+  const inv = state.invoices.find(i => i.rental.rentalId === ui.selectedInvoiceId) || state.invoices[state.invoices.length - 1];
+  const r = inv.rental;
+
+  return `
+    <div class="page-intro no-print"><h1>Faktur &amp; Invoice Resmi</h1><p>Lembar rincian pembayaran siap cetak.</p></div>
+    <div class="d-flex flex-wrap gap-2 mb-4 no-print">
+      ${state.invoices.map(i => `<button type="button" class="btn btn-sm ${i.rental.rentalId === inv.rental.rentalId ? 'btn-atelier' : 'btn-atelier-outline'}" onclick="ui.selectedInvoiceId=${i.rental.rentalId}; render();">${i.invoiceNumber} (Sewa #${i.rental.rentalId})</button>`).join('')}
+    </div>
+    <article class="invoice-sheet">
+      <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start gap-3">
+        <div>
+          <div class="atelier-brand mb-1">atelier rent<span class="brand-dot">.</span></div>
+          <div class="small text-muted">Jl. Kemang Raya No. 42, Jakarta Selatan &bull; (021) 719-2041</div>
+        </div>
+        <div class="text-sm-end">
+          <div class="font-code h4 fw-bold mb-1">${inv.invoiceNumber}</div>
+          <div class="small text-muted mb-2">Terbit: ${fmtDate(inv.issueDate)}</div>
+          <span class="stock-pill ready">Lunas Terbayar</span>
+        </div>
+      </div>
+      <div class="invoice-divider"></div>
+      <div class="table-responsive mb-4">
+        <table class="table atelier-table border">
+          <thead><tr><th>Busana</th><th>Qty</th><th>Durasi</th><th>Tarif/Hari</th><th>Biaya Khusus</th><th class="text-end">Subtotal</th></tr></thead>
+          <tbody>
+            ${r.items.map(it => `<tr><td><strong>${it.clothingName}</strong></td><td>${it.quantity} unit</td><td>${it.rentalDays} hari</td><td>${rp(it.pricePerDay)}</td><td>${rp(it.additionalFee)}</td><td class="text-end fw-semibold">${rp(it.subtotal)}</td></tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="d-flex justify-content-between align-items-baseline pt-3 border-top">
+        <span class="fw-bold">Total Pembayaran</span>
+        <span class="price-figure">${rp(inv.totalAmount)}</span>
+      </div>
+      <div class="text-end mt-4 no-print">
+        <button type="button" class="btn btn-atelier-outline" onclick="state.rentals.find(r => r.rentalId === ${r.rentalId}).getInvoice().print()">Cetak Faktur</button>
+      </div>
+    </article>
+  `;
+}
+
+function renderAdmin() {
+  const totalStok = state.catalog.reduce((s, c) => s + c.stock, 0);
+  const sewaAktif = state.rentals.filter(r => r.status === 'RENTED').length;
+  return `
+    <div class="admin-workspace">
+      <aside class="admin-sidebar">
+        <h2 class="h5 mb-3">Kelola atelier</h2>
+        <nav aria-label="Bagian administrasi">
+          <a class="admin-side-link" href="#adminOverview">Ringkasan</a>
+          <a class="admin-side-link" href="#adminRestock">Tambah stok</a>
+          <a class="admin-side-link" href="#adminLogs">Log aktivitas</a>
+        </nav>
+        <p class="small text-muted mt-4 mb-0">${state.admin.name}</p>
+      </aside>
+      <div class="admin-content">
+        <section class="admin-section" id="adminOverview" aria-labelledby="adminTitle">
+          <div class="page-intro"><h1 id="adminTitle">Inventaris atelier</h1><p>Kelola stok busana dan pantau aktivitas sewa.</p></div>
+          <div class="admin-kpis">
+            <div class="admin-kpi"><div class="small text-muted">Koleksi</div><div class="h3 mb-0 mt-2">${state.catalog.length} <span class="small">model</span></div></div>
+            <div class="admin-kpi"><div class="small text-muted">Stok siap</div><div class="h3 mb-0 mt-2">${totalStok} <span class="small">unit</span></div></div>
+            <div class="admin-kpi"><div class="small text-muted">Sewa aktif</div><div class="h3 mb-0 mt-2">${sewaAktif} <span class="small">transaksi</span></div></div>
+            <div class="admin-kpi"><div class="small text-muted">Invoice</div><div class="h3 mb-0 mt-2">${state.invoices.length} <span class="small">lembar</span></div></div>
+          </div>
+        </section>
+        <section class="admin-section atelier-panel" id="adminRestock" aria-labelledby="restockTitle">
+          <h2 class="h4 mb-3" id="restockTitle">Tambah Stok Busana</h2>
+          <form onsubmit="handleRestockSubmit(event)">
+            <div class="mb-3">
+              <label for="admClothing" class="form-label">Pilih Busana</label>
+              <select id="admClothing" class="form-select">${state.catalog.map(c => `<option value="${c.clothingId}">${c.clothingName} (Stok: ${c.stock})</option>`).join('')}</select>
+            </div>
+            <div class="mb-3">
+              <label for="admQty" class="form-label">Jumlah Tambahan</label>
+              <input type="number" id="admQty" class="form-control" min="1" max="50" value="1" required>
+            </div>
+            <div class="mb-4">
+              <label for="admNote" class="form-label">Catatan</label>
+              <input type="text" id="admNote" class="form-control" value="Pengadaan pakaian baru atelier" required>
+            </div>
+            <button type="submit" class="btn btn-atelier">Simpan Penyesuaian Stok</button>
+          </form>
+        </section>
+        <section class="admin-section atelier-panel" id="adminLogs" aria-labelledby="logsTitle">
+          <h2 class="h4 mb-3" id="logsTitle">Log Aktivitas Sistem</h2>
+          <div class="log-panel">${[...state.logs].reverse().map(l => `<div class="log-entry">${l.notes}</div>`).join('')}</div>
+        </section>
+      </div>
+    </div>
+  `;
+}
+
+function updateSewaEst() {
+  const item = state.catalog.find(c => c.clothingId === ui.selectedClothingId);
+  if (!item) return;
+  const days = Math.max(1, parseInt(document.getElementById('sewaDays').value, 10) || 1);
+  const qty = Math.max(1, parseInt(document.getElementById('sewaQty').value, 10) || 1);
+  document.getElementById('estSewaVal').textContent = rp((item.getRentalPrice() * days * qty) + (item.getSurchargePerUnit() * qty));
+}
+
+function handleSewaSubmit(e) {
+  e.preventDefault();
+  if (!requireViewAccess('sewa')) { render(); return; }
+  const item = state.catalog.find(c => c.clothingId === ui.selectedClothingId);
+  const days = Number(document.getElementById('sewaDays').value);
+  const qty = Number(document.getElementById('sewaQty').value);
+  try {
+    const rental = state.customer.createRental(item, days, qty);
+    new InventoryLog(item, state.admin, 'RENTAL', -qty,
+      `Pesanan sewa #${rental.rentalId} dibuat: ${item.clothingName} (${qty} unit, ${days} hari).`).record();
+    saveState();
+    ui.selectedRentalId = rental.rentalId;
+    showFlash(`Pesanan sewa #${rental.rentalId} berhasil dibuat. Lanjutkan pembayaran di bawah ini.`, 'success');
+    goView('pembayaran');
+  } catch (err) {
+    showFlash(err.message, 'danger');
+  }
+}
+
+function togglePayMethod(v) {
+  document.getElementById('boxTunai').classList.toggle('d-none', v !== 'tunai');
+  document.getElementById('boxTransfer').classList.toggle('d-none', v !== 'transfer');
+  document.getElementById('boxEwallet').classList.toggle('d-none', v !== 'ewallet');
+}
+
+function updateKembalian(due) {
+  const cash = parseFloat(document.getElementById('payCash').value) || 0;
+  const el = document.getElementById('helpCash');
+  if (cash >= due) {
+    el.innerHTML = 'Uang cukup. Kembalian: <strong>' + rp(cash - due) + '</strong>';
+    el.style.color = '#2b6e4e';
+  } else {
+    el.textContent = 'Uang tunai kurang dari sisa tagihan.';
+    el.style.color = '#92400e';
+  }
+}
+
+function handleBayarSubmit(e, rentalId) {
+  e.preventDefault();
+  if (!requireViewAccess('pembayaran')) { render(); return; }
+  let payment;
+  try {
+    const r = state.rentals.find(x => x.rentalId === rentalId);
+    if (!r || outstanding(r) <= 0) throw new Error('Tagihan sudah lunas atau transaksi tidak ditemukan.');
+    const method = document.getElementById('payMethod').value;
+    if (method === 'tunai') payment = new CashPayment(r, Number(document.getElementById('payCash').value));
+    else if (method === 'transfer') payment = new TransferPayment(r, document.getElementById('payBank').value);
+    else if (method === 'ewallet') payment = new EWalletPayment(r, document.getElementById('payWallet').value);
+    else throw new Error('Metode pembayaran tidak valid.');
+    payment.processPayment();
+    const methodLabel = payment.getPaymentMethod();
+    new InventoryLog(r.items[0].clothing, state.admin, 'PAYMENT', 0,
+      `Pembayaran sewa #${r.rentalId} lunas via ${methodLabel} (${rp(payment.amount)}).`).record();
+    saveState();
+    ui.selectedInvoiceId = r.rentalId;
+    showFlash(`Pembayaran via ${methodLabel} berhasil. Faktur resmi telah terbit.`, 'success');
+    goView('invoice');
+  } catch (error) {
+    if (payment && payment.paymentStatus === 'FAILED') {
+      try { saveState(); } catch (storageError) { showFlash(storageError.message, 'danger'); return; }
+    }
+    showFlash(error.message, 'danger');
+  }
+}
+
+function handleReturnSubmit(e) {
+  e.preventDefault();
+  if (!requireViewAccess('pengembalian')) { render(); return; }
+  const rentalId = Number(document.getElementById('retRentalId').value);
+  const retDate = document.getElementById('retDate').value;
+  const condition = document.getElementById('retCond').value;
+  const notes = document.getElementById('retNotes').value;
+  try {
+    const r = state.rentals.find(x => x.rentalId === rentalId);
+    const result = state.admin.processReturn(r, retDate, condition, notes);
+    saveState();
+    showFlash(`Pengembalian sewa #${rentalId} dicatat. Stok dikembalikan. Denda: ${rp(result.totalFee)}.`, 'success');
+    render();
+  } catch (error) {
+    showFlash(error.message, 'danger');
+  }
+}
+
+function handleRestockSubmit(e) {
+  e.preventDefault();
+  if (!requireViewAccess('admin')) { render(); return; }
+  const cid = Number(document.getElementById('admClothing').value);
+  const qty = Number(document.getElementById('admQty').value);
+  const note = document.getElementById('admNote').value;
+  try {
+    positiveInteger(qty, 'Jumlah tambahan');
+    const item = state.catalog.find(c => c.clothingId === cid);
+    state.admin.adjustStock(item, qty, note);
+    saveState();
+    showFlash(`Stok ${item.clothingName} ditambah ${qty} unit.`, 'success');
+    render();
+  } catch (error) {
+    showFlash(error.message, 'danger');
+  }
+}
+
+function openDetail(id) {
+  const b = state.catalog.find(c => c.clothingId === id);
+  if (!b) return;
+  const m = MEDIA_MAP[b.clothingId] || { url: '', material: '-', cocok: '-' };
+  document.getElementById('detailModalTitle').textContent = b.clothingName;
+  document.getElementById('detailModalBody').innerHTML = `
+    <div class="row g-4">
+      <div class="col-md-5"><img src="${m.url}" alt="${b.clothingName}" width="600" height="800" class="w-100" style="aspect-ratio:3/4; object-fit:cover;" onerror="this.onerror=null;this.src='${makeFallbackSvg(b)}';"></div>
+      <div class="col-md-7">
+        <p class="price-figure mb-3">${rp(b.getRentalPrice())} <span class="price-unit">/ hari</span></p>
+        <div class="spec-row"><span class="spec-label">Kategori</span><span class="spec-val">${b.category.categoryName}</span></div>
+        <div class="spec-row"><span class="spec-label">Ukuran</span><span class="spec-val">${b.size}</span></div>
+        <div class="spec-row"><span class="spec-label">Warna</span><span class="spec-val">${b.color}</span></div>
+        <div class="spec-row"><span class="spec-label">Stok</span><span class="spec-val">${b.stock} unit</span></div>
+        <div class="spec-row"><span class="spec-label">Bahan</span><span class="spec-val">${m.material}</span></div>
+        <div class="spec-row"><span class="spec-label">Rekomendasi</span><span class="spec-val">${m.cocok}</span></div>
+        ${b instanceof Dress ? `<div class="spec-row"><span class="spec-label">Gaya Gaun</span><span class="spec-val">${b.dressStyle}</span></div>` : ''}
+        ${b instanceof Costume ? `<div class="spec-row"><span class="spec-label">Tema Karakter</span><span class="spec-val">${b.theme}</span></div>` : ''}
+        ${b.getSurchargePerUnit() > 0 ? `<div class="spec-row"><span class="spec-label">${b instanceof Suit ? 'Biaya Dry Cleaning' : 'Biaya Aksesori'}</span><span class="spec-val">${rp(b.getSurchargePerUnit())} / unit</span></div>` : ''}
+        <div class="mt-4 d-flex gap-2">
+          <button type="button" class="btn btn-atelier flex-grow-1" ${b.stock <= 0 ? 'disabled' : ''} data-bs-dismiss="modal" onclick="ui.selectedClothingId=${b.clothingId}; goView('sewa');">Sewa Busana Ini</button>
+          <button type="button" class="btn btn-atelier-outline" data-bs-dismiss="modal">Tutup</button>
+        </div>
+      </div>
+    </div>`;
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('detailModal')).show();
+}
+
+function goView(v) {
+  const destination = safeDestination({ view: v, clothingId: ui.selectedClothingId });
+  ui.view = destination.view;
+  ui.selectedClothingId = destination.clothingId;
+  render();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function render() {
+  const root = document.getElementById('appRoot');
+  const searchFocused = document.activeElement?.id === 'searchInput';
+  const searchCursor = searchFocused ? document.activeElement.selectionStart : null;
+  const allowed = requireViewAccess(ui.view);
+  document.body.classList.toggle('view-admin', ui.view === 'admin');
+  if (ui.view === 'login') root.innerHTML = renderLogin();
+  else if (!allowed) root.innerHTML = renderAccessDenied();
+  else if (ui.view === 'katalog') root.innerHTML = renderKatalog();
+  else if (ui.view === 'sewa') root.innerHTML = renderSewa();
+  else if (ui.view === 'pembayaran') root.innerHTML = renderPembayaran();
+  else if (ui.view === 'pengembalian') root.innerHTML = renderPengembalian();
+  else if (ui.view === 'invoice') root.innerHTML = renderInvoice();
+  else if (ui.view === 'admin') root.innerHTML = renderAdmin();
+  const search = document.getElementById('searchInput');
+  if (search) {
+    search.value = ui.search;
+    if (searchFocused) {
+      search.focus();
+      if (searchCursor !== null) search.setSelectionRange(searchCursor, searchCursor);
+    }
+  }
+  updateBadges();
+  const hash = '#' + ui.view + (ui.view === 'sewa' ? '?clothing_id=' + ui.selectedClothingId : '');
+  if (window.location.hash !== hash) window.history.replaceState(null, '', hash);
+}
+
+document.querySelectorAll('[data-view]').forEach(el => {
+  el.addEventListener('click', function (e) {
+    e.preventDefault();
+    goView(this.dataset.view);
+    const navCollapse = document.getElementById('standaloneNav');
+    if (navCollapse.classList.contains('show')) {
+      bootstrap.Collapse.getOrCreateInstance(navCollapse).hide();
+    }
+  });
+});
+
+document.getElementById('btnResetDemo').addEventListener('click', function () {
+  if (!currentUser()) {
+    goView('login');
+    showFlash('Masuk terlebih dahulu untuk mengatur ulang data demo.', 'warning');
+    return;
+  }
+  if (!confirm('Atur ulang semua data sesi demo ke kondisi awal?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  clearAuth();
+  clearLoginDestination();
+  state = defaultState();
+  storageBlocked = false;
+  ui = { view: 'katalog', filterCat: 0, search: '', selectedClothingId: 3, selectedRentalId: 0, selectedInvoiceId: 0 };
+  showFlash('Data sesi demo berhasil diatur ulang.', 'info');
+  saveState();
+  goView('katalog');
+});
+
+restoreRoute();
+window.addEventListener('hashchange', () => { if (restoreRoute()) render(); });
+render();
+if (loadNotice) showFlash(loadNotice, storageBlocked ? 'danger' : 'warning');
+</script>
+</body>
+</html>
